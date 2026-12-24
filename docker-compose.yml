@@ -9,7 +9,7 @@ services:
         IMAGE_PREFIX: ${IMAGE_PREFIX:-docker.io/library/}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}
     ports:
-      - "${BIND:-0.0.0.0}:${PORT:-8080}:8080"
+      - "${BIND:-0.0.0.0}:${PORT:-9856}:8080"
     restart: unless-stopped
     read_only: true
     tmpfs:
