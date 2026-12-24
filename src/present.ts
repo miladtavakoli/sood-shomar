@@ -3,16 +3,18 @@ import {
   dailyInterest,
   effectiveRate,
   gracePayments,
-  impliedMonthlyRate,
+  impliedRate,
   levelPayment,
+  loanCost,
   loanSchedule,
   realRate,
   stepPayments,
   trade,
+  type LoanPeriod,
 } from './lib/finance';
 import { parseJalali } from './lib/jalali';
 import { num, pct, short, spell } from './lib/numbers';
-import { FREQUENCIES, MODES } from './modes';
+import { FREQUENCIES, INTERVALS, MODES } from './modes';
 import type { AppState } from './state';
 
 export interface Bar {
@@ -85,6 +87,8 @@ export function present(state: AppState): Result {
       return presentTrade(state, inputs);
     case 'loan':
       return presentLoan(state, inputs);
+    case 'loanRate':
+      return presentLoanRate(state, inputs);
   }
 }
 
@@ -313,7 +317,7 @@ function planLoan(state: AppState, v: Inputs): LoanPlan {
       const payments = state.payments
         .flatMap((g) => Array<number>(Math.min(Number(g.count) || 0, 480)).fill(Number(g.amount) || 0))
         .slice(0, 480);
-      const implied = impliedMonthlyRate(principal, payments);
+      const implied = impliedRate(principal, payments);
       const low = payments.length ? Math.min(...payments) : 0;
       const high = payments.length ? Math.max(...payments) : 0;
       const problem = principal ? 'جمع قسط‌ها از مبلغ وام کمتر است.' : 'مبلغ وام را وارد کنید.';
@@ -377,6 +381,21 @@ function planLoan(state: AppState, v: Inputs): LoanPlan {
   }
 }
 
+function periodBars(periods: LoanPeriod[], total: number): Bar[] {
+  const few = periods.length < 7;
+  return periods.map((p) => {
+    const length = p.to - p.from + 1;
+    const interest = Math.min(p.payment, p.interest / length);
+    return {
+      base: p.payment - interest,
+      interest,
+      width: length,
+      label: total > 24 && few ? `${num(p.from)}–${num(p.to)}` : num(p.to),
+      top: few ? short(p.payment) : '',
+    };
+  });
+}
+
 function presentLoan(state: AppState, v: Inputs): Result {
   const plan = planLoan(state, v);
   const { periods, totalPaid, totalInterest, debtGrows } = loanSchedule(
@@ -385,9 +404,6 @@ function presentLoan(state: AppState, v: Inputs): Result {
     plan.payments,
     plan.unpaidGrace,
   );
-  const total = plan.payments.length;
-  const few = periods.length < 7;
-  const range = (from: number, to: number) => `${num(from)}–${num(to)}`;
   const warning = '؛ قسط‌های اول از سود ماهانه کمترند و بدهی موقتاً بیشتر می‌شود.';
   return {
     label: plan.label,
@@ -400,17 +416,7 @@ function presentLoan(state: AppState, v: Inputs): Result {
     chart: {
       kind: 'bars',
       look: 'periods',
-      bars: periods.map((p) => {
-        const length = p.to - p.from + 1;
-        const interest = Math.min(p.payment, p.interest / length);
-        return {
-          base: p.payment - interest,
-          interest,
-          width: length,
-          label: total > 24 && few ? range(p.from, p.to) : num(p.to),
-          top: few ? short(p.payment) : '',
-        };
-      }),
+      bars: periodBars(periods, plan.payments.length),
     },
     formula: plan.formula,
     tableTitle: 'جدول بازپرداخت',
@@ -421,5 +427,57 @@ function presentLoan(state: AppState, v: Inputs): Result {
       num(p.interest),
       num(Math.max(0, p.balance)),
     ]),
+  };
+}
+
+function presentLoanRate(state: AppState, v: Inputs): Result {
+  const byTotal = state.values.loanRate.known === 'total';
+  const costFor = (count: number) =>
+    loanCost({
+      principal: v.principal,
+      payment: byTotal ? (count ? v.total / count : 0) : v.payment,
+      count,
+      interval: v.interval,
+      fee: v.fee / 100,
+    });
+  const loan = costFor(v.count);
+  const payment = v.count ? loan.totalPaid / v.count : 0;
+  const { periods } = loanSchedule(loan.received, loan.perPeriod ?? 0, Array<number>(v.count).fill(payment));
+  const rateText = (rate: number | null) => (rate === null ? '—' : pct(rate * 100));
+  const intervalName = INTERVALS.find(([value]) => Number(value) === v.interval)?.[1] ?? '';
+  const months = v.count * v.interval;
+  const counts = [...new Set([6, 12, 24, 36, 48, 60, v.count])].filter(Boolean).sort((a, b) => a - b);
+  return {
+    label: 'نرخ سود سالانه این وام',
+    big: rateText(loan.perYear),
+    unit: loan.perYear === null ? '' : 'در سال',
+    sub:
+      loan.perYear === null
+        ? v.principal
+          ? 'مبلغ بازپرداخت از مبلغ وام کمتر است.'
+          : 'مبلغ وام را وارد کنید.'
+        : `${num(v.count)} قسط ${intervalName} ${short(payment)} ${state.unit}ی، در ${num(months)} ماه`,
+    stats: [
+      ['سودی که می‌دهید', num(Math.max(0, loan.cost))],
+      ['سود به نسبت مبلغ وام', pct(v.principal ? (Math.max(0, loan.cost) / v.principal) * 100 : 0)],
+      byTotal ? ['مبلغ هر قسط', num(payment)] : ['کل بازپرداخت', num(loan.totalPaid)],
+    ],
+    legend: legend('سهم اصل در هر قسط', 'سهم سود'),
+    chartLabel: 'نمودار سهم اصل و سود در هر قسط',
+    chart: { kind: 'bars', look: 'periods', bars: periodBars(periods, v.count) },
+    formula:
+      'سود فقط روی بدهی باقی‌مانده حساب می‌شود. چون با هر قسط بخشی از وام را پس می‌دهید، نرخ سالانه با تقسیم ساده سود بر مبلغ وام فرق دارد.',
+    tableTitle: byTotal ? 'همین بازپرداخت با تعداد اقساط دیگر' : 'همین قسط با تعداد اقساط دیگر',
+    head: ['تعداد اقساط', 'مبلغ هر قسط', 'کل بازپرداخت', 'نرخ سالانه'],
+    rows: counts.flatMap((count): Result['rows'] => {
+      const other = costFor(count);
+      if (other.perYear === null && count !== v.count) return [];
+      return [[
+        `${num(count)} قسط${count === v.count ? ' (انتخاب شما)' : ''}`,
+        num(other.totalPaid / count),
+        num(other.totalPaid),
+        rateText(other.perYear),
+      ]];
+    }),
   };
 }

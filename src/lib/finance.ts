@@ -138,8 +138,8 @@ export function gracePayments(
   return Array.from({ length: count }, (_, t) => (t < grace ? during : payment));
 }
 
-/** نرخ ماهانه‌ای که ارزش امروز قسط‌ها را با اصل وام برابر می‌کند؛ اگر جمع قسط‌ها کمتر از وام باشد null. */
-export function impliedMonthlyRate(principal: number, payments: number[]): number | null {
+/** نرخ هر دوره که ارزش امروز قسط‌ها را با اصل وام برابر می‌کند؛ اگر جمع قسط‌ها کمتر از وام باشد null. */
+export function impliedRate(principal: number, payments: number[]): number | null {
   const total = payments.reduce((sum, p) => sum + p, 0);
   if (principal <= 0 || total < principal) return null;
   const presentValue = (rate: number) => payments.reduce((sum, p, t) => sum + p / Math.pow(1 + rate, t + 1), 0);
@@ -152,6 +152,20 @@ export function impliedMonthlyRate(principal: number, payments: number[]): numbe
     else high = middle;
   }
   return (low + high) / 2;
+}
+
+/** نرخ وام از روی مبلغ دریافتی و قسط‌های برابر. interval فاصله قسط‌ها به ماه است. */
+export function loanCost(opts: { principal: number; payment: number; count: number; interval: number; fee: number }) {
+  const received = opts.principal * (1 - opts.fee);
+  const totalPaid = opts.payment * opts.count;
+  const perPeriod = impliedRate(received, Array<number>(opts.count).fill(opts.payment));
+  return {
+    received,
+    totalPaid,
+    cost: totalPaid - received,
+    perPeriod,
+    perYear: perPeriod === null ? null : (perPeriod * 12) / opts.interval,
+  };
 }
 
 export interface LoanPeriod {

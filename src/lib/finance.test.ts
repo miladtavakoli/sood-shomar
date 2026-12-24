@@ -4,8 +4,9 @@ import {
   dailyInterest,
   effectiveRate,
   gracePayments,
-  impliedMonthlyRate,
+  impliedRate,
   levelPayment,
+  loanCost,
   loanSchedule,
   realRate,
   stepPayments,
@@ -94,10 +95,10 @@ describe('وام', () => {
     expect(p[12] / p[0]).toBeCloseTo(1.2);
   });
   it('نرخ واقعی را از روی قسط‌ها پیدا می‌کند', () => {
-    expect(impliedMonthlyRate(P, stepPayments(P, i, 36, 0.2))! * 12).toBeCloseTo(0.23, 8);
-    expect(impliedMonthlyRate(P, [P])).toBeCloseTo(0);
-    expect(impliedMonthlyRate(P, [P - 1])).toBeNull();
-    expect(impliedMonthlyRate(P, [])).toBeNull();
+    expect(impliedRate(P, stepPayments(P, i, 36, 0.2))! * 12).toBeCloseTo(0.23, 8);
+    expect(impliedRate(P, [P])).toBeCloseTo(0);
+    expect(impliedRate(P, [P - 1])).toBeNull();
+    expect(impliedRate(P, [])).toBeNull();
   });
   it('بزرگ‌تر شدن بدهی را تشخیص می‌دهد', () => {
     expect(loanSchedule(P, i, stepPayments(P, i, 120, 0.2)).debtGrows).toBe(true);
@@ -106,5 +107,27 @@ describe('وام', () => {
   it('با تغییر قسط وسط سال ردیف تازه می‌سازد', () => {
     const { periods } = loanSchedule(P, i, gracePayments(P, i, 36, 6, true));
     expect(periods.map((p) => [p.from, p.to])).toEqual([[1, 6], [7, 12], [13, 24], [25, 36]]);
+  });
+});
+
+describe('درصد سود وام', () => {
+  const base = { principal: 50, payment: 70, count: 1, interval: 12, fee: 0 };
+  it('یک بازپرداخت بعد از یک سال', () => {
+    expect(loanCost(base).perYear).toBeCloseTo(0.4);
+    expect(loanCost({ ...base, interval: 6 }).perYear).toBeCloseTo(0.8);
+  });
+  it('نرخ معلوم را پس می‌دهد', () => {
+    for (const interval of [1, 3, 6, 12]) {
+      const payment = levelPayment(50e6, (0.23 * interval) / 12, 24);
+      expect(loanCost({ principal: 50e6, payment, count: 24, interval, fee: 0 }).perYear).toBeCloseTo(0.23, 8);
+    }
+  });
+  it('کارمزد اول وام نرخ را بالا می‌برد', () => {
+    const withFee = loanCost({ ...base, fee: 0.1 });
+    expect(withFee.cost).toBeCloseTo(25);
+    expect(withFee.perYear).toBeCloseTo(70 / 45 - 1);
+  });
+  it('بازپرداخت کمتر از وام نرخ ندارد', () => {
+    expect(loanCost({ ...base, payment: 40 }).perYear).toBeNull();
   });
 });

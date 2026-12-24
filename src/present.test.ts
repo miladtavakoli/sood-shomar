@@ -13,6 +13,7 @@ describe('نتیجه', () => {
     expect(big({ mode: 'simple' })).toBe('۸٬۵۴۱٬۶۶۷');
     expect(big({ mode: 'yearly' })).toBe('۲۲٫۵۴٪');
     expect(big({ mode: 'loan' })).toBe('۱۱٬۶۱۲٬۹۱۶');
+    expect(big({ mode: 'loanRate' })).toBe('۳۴٫۶۵٪');
   });
   it('با فیلد خالی، صفر یا خیلی بزرگ خراب نمی‌شود', () => {
     for (const mode of MODE_IDS)

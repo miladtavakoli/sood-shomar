@@ -4,7 +4,7 @@ import { FieldRow } from './components/FieldRow';
 import { Payments, Transactions } from './components/Lists';
 import { ResultPanel } from './components/ResultPanel';
 import { parseJalali } from './lib/jalali';
-import { MODE_IDS, MODES, type Field, type LoanKind, type ModeId } from './modes';
+import { MODE_IDS, MODES, type Field, type ModeId } from './modes';
 import { present } from './present';
 import { initialState, useAppState, withUnit, type Unit } from './state';
 
@@ -44,7 +44,7 @@ export function App() {
   const { mode, unit } = state;
   const values = state.values[mode];
   const result = useMemo(() => present(state), [state]);
-  const isVisible = (f: Field) => !f.loanKinds || f.loanKinds.includes(values.kind as LoanKind);
+  const isVisible = (f: Field) => !f.when || f.when.is.includes(values[f.when.key]);
 
   const setValue = (key: string, value: string) =>
     setState((s) => ({ ...s, values: { ...s.values, [mode]: { ...s.values[mode], [key]: value } } }));

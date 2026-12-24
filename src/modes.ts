@@ -1,7 +1,6 @@
 import type { InputType } from './lib/numbers';
 
-export type ModeId = 'daily' | 'simple' | 'compound' | 'yearly' | 'trade' | 'loan';
-export type LoanKind = 'fixed' | 'step' | 'grace' | 'custom';
+export type ModeId = 'daily' | 'simple' | 'compound' | 'yearly' | 'trade' | 'loan' | 'loanRate';
 
 export interface Field {
   key: string;
@@ -14,8 +13,8 @@ export interface Field {
   slider?: { min: number; max: number; step: number };
   options?: [value: string, label: string][];
   half?: boolean;
-  /** فقط در این نوع‌های وام دیده می‌شود */
-  loanKinds?: LoanKind[];
+  /** فقط وقتی دیده می‌شود که فیلد key یکی از این مقدارها را داشته باشد */
+  when?: { key: string; is: string[] };
 }
 
 export interface Mode {
@@ -32,6 +31,13 @@ export const FREQUENCIES: [string, string][] = [
   ['12', 'ماهانه'],
   ['4', 'سه‌ماهه'],
   ['1', 'سالانه'],
+];
+
+export const INTERVALS: [string, string][] = [
+  ['1', 'ماهانه'],
+  ['3', 'سه‌ماهه'],
+  ['6', 'شش‌ماهه'],
+  ['12', 'سالانه'],
 ];
 
 const money = (key: string, label: string, initial: string): Field => ({ key, label, type: 'money', initial });
@@ -130,17 +136,31 @@ export const MODES: Record<ModeId, Mode> = {
     fields: [
       choice('kind', 'نوع اقساط', [['fixed', 'ثابت'], ['step', 'پلکانی'], ['grace', 'با تنفس'], ['custom', 'دلخواه']], 'fixed'),
       money('principal', 'مبلغ وام', '300000000'),
-      rate('rate', 'نرخ سود سالانه', '23', { loanKinds: ['fixed', 'step', 'grace'] }),
+      rate('rate', 'نرخ سود سالانه', '23', { when: { key: 'kind', is: ['fixed', 'step', 'grace'] } }),
       count('months', 'کل مدت وام', '36', 'ماه', 480, {
         slider: { min: 1, max: 120, step: 1 },
-        loanKinds: ['fixed', 'step', 'grace'],
+        when: { key: 'kind', is: ['fixed', 'step', 'grace'] },
       }),
-      rate('raise', 'افزایش قسط در هر سال', '20', { loanKinds: ['step'] }),
+      rate('raise', 'افزایش قسط در هر سال', '20', { when: { key: 'kind', is: ['step'] } }),
       count('grace', 'دوره تنفس (جزو کل مدت)', '6', 'ماه', 479, {
         slider: { min: 0, max: 24, step: 1 },
-        loanKinds: ['grace'],
+        when: { key: 'kind', is: ['grace'] },
       }),
-      choice('duringGrace', 'پرداخت در دوره تنفس', [['none', 'بدون پرداخت'], ['interest', 'فقط سود']], 'none', { loanKinds: ['grace'] }),
+      choice('duringGrace', 'پرداخت در دوره تنفس', [['none', 'بدون پرداخت'], ['interest', 'فقط سود']], 'none', { when: { key: 'kind', is: ['grace'] } }),
+    ],
+  },
+  loanRate: {
+    name: 'درصد سود وام',
+    about: 'مبلغ وام و مبلغی را که پس می‌دهید وارد کنید تا معلوم شود واقعاً چند درصد سود می‌گیرند.',
+    icon: 'M5 2.5h10v15l-2.5-1.5L10 17.5l-2.5-1.5L5 17.5zM8 11.5l4-5M8 7h.01M12 11h.01',
+    fields: [
+      money('principal', 'مبلغ وام', '50000000'),
+      choice('known', 'کدام را می‌دانید؟', [['total', 'کل بازپرداخت'], ['payment', 'مبلغ هر قسط']], 'total'),
+      { ...money('total', 'کل بازپرداخت', '70000000'), when: { key: 'known', is: ['total'] } },
+      { ...money('payment', 'مبلغ هر قسط', '3000000'), when: { key: 'known', is: ['payment'] } },
+      count('count', 'تعداد اقساط', '24', 'قسط', 480, { slider: { min: 1, max: 120, step: 1 } }),
+      choice('interval', 'فاصله قسط‌ها', INTERVALS, '1'),
+      rate('fee', 'کارمزدی که اول وام کم می‌شود', '0', { slider: undefined, limit: 99 }),
     ],
   },
 };
